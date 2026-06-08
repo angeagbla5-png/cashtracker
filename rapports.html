@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>CashTracker CI – Rapports</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+  <style>
+    :root{--bg:#0f1117;--card:#1a1d2e;--card2:#222538;--border:#2e3250;--text:#e8eaf6;--muted:#8b90b8;--mtn:#FFCC00;--moov:#0057A8;--wave:#1ABCFE;--accent:#7c6af7;--green:#22c55e;--red:#ef4444;--orange:#f97316;}
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{background:var(--bg);color:var(--text);font-family:'Segoe UI',sans-serif;min-height:100vh;}
+    nav{background:#13162a;border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 24px;gap:4px;}
+    .nav-logo{font-size:1rem;font-weight:800;padding:16px 16px 16px 0;margin-right:8px;}
+    .nav-logo span{color:var(--accent);}
+    .nav-link{padding:16px 18px;font-size:.88rem;font-weight:600;color:var(--muted);text-decoration:none;border-bottom:3px solid transparent;transition:all .2s;}
+    .nav-link:hover{color:var(--text);}
+    .nav-link.active{color:var(--accent);border-bottom-color:var(--accent);}
+    .container{max-width:1200px;margin:0 auto;padding:24px 20px;}
+    .section-title{font-size:.8rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:14px;}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;}
+    .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:20px;}
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:20px;}
+    .stat-card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:16px;}
+    .stat-card .lbl{font-size:.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px;}
+    .stat-card .val{font-size:1.4rem;font-weight:800;}
+    .stat-card .sub{font-size:.72rem;color:var(--muted);margin-top:3px;}
+    .stat-card.bal{border-top:3px solid var(--green);}
+    .stat-card.inc{border-top:3px solid var(--green);}
+    .stat-card.exp{border-top:3px solid var(--red);}
+    .stat-card.tot{border-top:3px solid var(--accent);}
+    .green{color:var(--green);}.red{color:var(--red);}.accent{color:var(--accent);}
+    .chart-card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;}
+    .chart-card h2{font-size:.85rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;}
+    .chart-wrap{position:relative;height:230px;}
+    .trend-card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;margin-bottom:20px;}
+    .trend-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;}
+    .trend-header h2{font-size:.85rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+    .trend-tabs{display:flex;gap:5px;}
+    .trend-tab{padding:4px 12px;border-radius:18px;font-size:.75rem;font-weight:600;border:1px solid var(--border);background:var(--card2);color:var(--muted);cursor:pointer;transition:all .2s;}
+    .trend-tab.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+    .trend-wrap{position:relative;height:250px;}
+    .legend{display:flex;gap:16px;margin-top:10px;flex-wrap:wrap;}
+    .legend-item{display:flex;align-items:center;gap:5px;font-size:.76rem;color:var(--muted);}
+    .legend-dot{width:9px;height:9px;border-radius:50%;}
+    /* Period picker */
+    .period-bar{display:flex;gap:8px;align-items:center;margin-bottom:22px;flex-wrap:wrap;}
+    .period-bar label{font-size:.75rem;color:var(--muted);font-weight:600;text-transform:uppercase;white-space:nowrap;}
+    .period-btn{padding:6px 14px;border-radius:20px;font-size:.78rem;font-weight:600;border:1px solid var(--border);background:var(--card2);color:var(--muted);cursor:pointer;transition:all .2s;}
+    .period-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+    input[type=date]{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:8px;font-size:.82rem;outline:none;}
+    input[type=date]:focus{border-color:var(--accent);}
+    /* Cat manager */
+    .cat-manager{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;margin-bottom:20px;}
+    .cat-manager-hdr{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;}
+    .cat-manager-hdr h2{font-size:.85rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+    .toggle-icon{font-size:.8rem;color:var(--muted);transition:transform .2s;}
+    .toggle-icon.open{transform:rotate(180deg);}
+    .cat-body{margin-top:14px;}
+    .cat-tabs{display:flex;gap:7px;margin-bottom:12px;}
+    .cat-tab{padding:4px 14px;border-radius:18px;font-size:.76rem;font-weight:600;border:1px solid var(--border);background:var(--card2);color:var(--muted);cursor:pointer;transition:all .2s;}
+    .cat-tab.active-exp{background:var(--red);color:#fff;border-color:var(--red);}
+    .cat-tab.active-inc{background:var(--green);color:#fff;border-color:var(--green);}
+    .cat-tags{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px;min-height:30px;}
+    .cat-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:18px;font-size:.8rem;font-weight:600;background:var(--card2);border:1px solid var(--border);color:var(--text);}
+    .del-cat{background:none;border:none;color:var(--muted);cursor:pointer;font-size:.82rem;padding:0 2px;transition:color .2s;}
+    .del-cat:hover{color:var(--red);}
+    .cat-add-row{display:flex;gap:8px;}
+    .cat-add-row input{flex:1;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:8px;font-size:.86rem;outline:none;}
+    .cat-add-row input:focus{border-color:var(--accent);}
+    .btn-add-cat{background:var(--accent);color:#fff;border:none;padding:9px 16px;border-radius:8px;font-weight:700;font-size:.86rem;cursor:pointer;white-space:nowrap;transition:opacity .2s;}
+    .btn-add-cat:hover{opacity:.85;}
+    /* Import */
+    .import-card{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:20px;margin-bottom:20px;}
+    .import-hdr{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;}
+    .import-hdr h2{font-size:.85rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;}
+    .import-body{margin-top:16px;}
+    .import-net-row{display:flex;gap:9px;margin-bottom:14px;}
+    .import-net-btn{flex:1;padding:10px 6px;border-radius:9px;border:2px solid var(--border);background:var(--card2);color:var(--text);font-weight:700;font-size:.86rem;cursor:pointer;transition:all .2s;text-align:center;}
+    .import-net-btn.active-mtn{border-color:var(--mtn);background:rgba(255,204,0,.12);color:var(--mtn);}
+    .import-net-btn.active-moov{border-color:var(--moov);background:rgba(0,87,168,.18);color:#4a9eff;}
+    .import-net-btn.active-wave{border-color:var(--wave);background:rgba(26,188,254,.12);color:var(--wave);}
+    .drop-zone{border:2px dashed var(--border);border-radius:10px;padding:28px 16px;text-align:center;cursor:pointer;position:relative;margin-bottom:12px;transition:all .2s;}
+    .drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);background:rgba(124,106,247,.06);}
+    .drop-zone input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+    .drop-icon{font-size:1.8rem;margin-bottom:6px;}
+    .drop-text{color:var(--muted);font-size:.86rem;}
+    .drop-text span{color:var(--accent);font-weight:600;}
+    .mapping-grid{display:grid;grid-template-columns:1fr 24px 1fr;align-items:center;gap:7px 10px;margin-bottom:14px;}
+    .mapping-label{font-size:.78rem;color:var(--text);font-weight:600;}
+    .mapping-arrow{text-align:center;color:var(--muted);}
+    .mapping-grid select{background:var(--card2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:7px;font-size:.82rem;outline:none;}
+    .preview-wrap{max-height:220px;overflow-y:auto;border:1px solid var(--border);border-radius:9px;margin-bottom:12px;}
+    .preview-wrap table{width:100%;}
+    .preview-wrap thead{position:sticky;top:0;background:var(--card2);}
+    .preview-wrap td,.preview-wrap th{padding:7px 10px;font-size:.78rem;}
+    .preview-wrap tbody tr:nth-child(even){background:rgba(255,255,255,.02);}
+    .row-skip{opacity:.4;}
+    .btn-import{width:100%;background:linear-gradient(135deg,var(--wave),#0ea5e9);color:#fff;border:none;padding:12px;border-radius:9px;font-size:.92rem;font-weight:700;cursor:pointer;transition:opacity .2s;}
+    .btn-import:disabled{opacity:.4;cursor:not-allowed;}
+    .btn-import:not(:disabled):hover{opacity:.88;}
+    .btn-secondary{width:100%;background:var(--card2);color:var(--muted);border:1px solid var(--border);padding:9px;border-radius:9px;font-size:.84rem;font-weight:600;cursor:pointer;margin-top:5px;transition:all .2s;}
+    .btn-secondary:hover{color:var(--text);}
+    /* Export */
+    .export-row{display:flex;gap:10px;margin-bottom:20px;}
+    .btn-export{flex:1;padding:13px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);font-weight:700;font-size:.9rem;cursor:pointer;transition:all .2s;text-align:center;}
+    .btn-export:hover{border-color:var(--accent);color:var(--accent);}
+    .btn-export.pdf{background:linear-gradient(135deg,#2d1f6e,var(--accent));border-color:var(--accent);color:#fff;}
+    .btn-export.csv{background:linear-gradient(135deg,#1a3a1a,var(--green));border-color:var(--green);color:#fff;}
+    .hint{font-size:.76rem;color:var(--muted);background:var(--card2);border-radius:8px;padding:9px 12px;margin-bottom:12px;line-height:1.6;}
+    .hint strong{color:var(--text);}
+    .toast{position:fixed;bottom:22px;right:22px;color:#fff;padding:10px 16px;border-radius:9px;font-weight:600;font-size:.86rem;opacity:0;pointer-events:none;transition:opacity .3s;z-index:999;}
+    .toast.show{opacity:1;}
+    .toast.green{background:var(--green);}
+    .toast.orange{background:var(--orange);}
+    @media(max-width:900px){.grid-4{grid-template-columns:1fr 1fr;}.grid-2{grid-template-columns:1fr;}}
+    @media(max-width:560px){.grid-4{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+<nav>
+  <div class="nav-logo">📊 Cash<span>Tracker CI</span></div>
+  <a class="nav-link" href="index.html">🏠 Dashboard</a>
+  <a class="nav-link active" href="rapports.html">📈 Rapports & Stats</a>
+</nav>
+
+<div class="container">
+
+  <!-- PERIOD PICKER -->
+  <div class="period-bar">
+    <label>Période :</label>
+    <button class="period-btn" onclick="setPeriod('today',this)">Aujourd'hui</button>
+    <button class="period-btn" onclick="setPeriod('week',this)">7 jours</button>
+    <button class="period-btn active" onclick="setPeriod('month',this)">Ce mois</button>
+    <button class="period-btn" onclick="setPeriod('all',this)">Tout</button>
+    <input type="date" id="customDate" oninput="setPeriodCustom(this.value)" title="Choisir une date" />
+  </div>
+
+  <!-- STATS CARDS -->
+  <div class="grid-4">
+    <div class="stat-card bal">
+      <div class="lbl">⚖️ Balance</div>
+      <div class="val" id="sBalance">0 FCFA</div>
+      <div class="sub" id="sBalanceSub">—</div>
+    </div>
+    <div class="stat-card inc">
+      <div class="lbl">📈 Entrées</div>
+      <div class="val green" id="sIncome">0 FCFA</div>
+      <div class="sub" id="sIncomeCount">0 entrée(s)</div>
+    </div>
+    <div class="stat-card exp">
+      <div class="lbl">📉 Dépenses</div>
+      <div class="val red" id="sExpense">0 FCFA</div>
+      <div class="sub" id="sExpenseCount">0 dépense(s)</div>
+    </div>
+    <div class="stat-card tot">
+      <div class="lbl">📊 Transactions</div>
+      <div class="val accent" id="sTotal">0</div>
+      <div class="sub" id="sTotalSub">au total</div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div class="grid-2">
+    <div class="chart-card">
+      <h2>Répartition par Réseau</h2>
+      <div class="chart-wrap"><canvas id="networkChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h2>Dépenses par Catégorie</h2>
+      <div class="chart-wrap"><canvas id="categoryChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- TREND -->
+  <div class="trend-card">
+    <div class="trend-header">
+      <h2>📈 Évolution des transactions</h2>
+      <div class="trend-tabs">
+        <button class="trend-tab" onclick="setTrend(7,this)">7 j</button>
+        <button class="trend-tab active" onclick="setTrend(30,this)">30 j</button>
+        <button class="trend-tab" onclick="setTrend('month',this)">Mois</button>
+      </div>
+    </div>
+    <div class="trend-wrap"><canvas id="trendChart"></canvas></div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:var(--red)"></div>Dépenses</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--green)"></div>Entrées</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--mtn)"></div>MTN</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a9eff"></div>MOOV</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--wave)"></div>Wave</div>
+    </div>
+  </div>
+
+  <!-- EXPORT -->
+  <p class="section-title">📤 Export</p>
+  <div class="export-row">
+    <button class="btn-export pdf" onclick="exportPDF()">📄 Exporter en PDF</button>
+    <button class="btn-export csv" onclick="exportCSV()">⬇️ Exporter en CSV</button>
+  </div>
+
+  <!-- CATEGORY MANAGER -->
+  <div class="cat-manager">
+    <div class="cat-manager-hdr" onclick="toggleCatPanel()">
+      <h2>🏷️ Gérer les catégories</h2>
+      <span class="toggle-icon" id="catToggle">▼</span>
+    </div>
+    <div id="catBody" style="display:none;" class="cat-body">
+      <div class="cat-tabs">
+        <button class="cat-tab active-exp" id="catTabExp" onclick="switchCatTab('expense')">📉 Dépenses</button>
+        <button class="cat-tab" id="catTabInc" onclick="switchCatTab('income')">📈 Entrées</button>
+      </div>
+      <div class="cat-tags" id="catTags"></div>
+      <div class="cat-add-row">
+        <input type="text" id="newCatInput" placeholder="Nouvelle catégorie..." maxlength="40"
+          onkeydown="if(event.key==='Enter'){event.preventDefault();addCategory();}" />
+        <button class="btn-add-cat" onclick="addCategory()">+ Ajouter</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- IMPORT CSV -->
+  <div class="import-card">
+    <div class="import-hdr" onclick="toggleImport()">
+      <h2>📥 Importer un relevé CSV</h2>
+      <span class="toggle-icon" id="importToggle">▼</span>
+    </div>
+    <div id="importBody" style="display:none;" class="import-body">
+      <div id="importStep1">
+        <label style="display:block;margin-bottom:10px;font-size:.82rem;color:var(--muted);">Choisir le réseau :</label>
+        <div class="import-net-row">
+          <button type="button" class="import-net-btn" onclick="selImportNet('Wave')">🌊 Wave</button>
+          <button type="button" class="import-net-btn" onclick="selImportNet('MTN')">📲 MTN MoMo</button>
+          <button type="button" class="import-net-btn" onclick="selImportNet('MOOV')">📱 MOOV Money</button>
+        </div>
+        <div class="hint">
+          <strong>Comment exporter votre relevé :</strong><br>
+          🌊 <strong>Wave</strong> : App Wave → Menu → Historique → Exporter (CSV)<br>
+          📲 <strong>MTN</strong> : App MTN MoMo → Historique → Exporter<br>
+          📱 <strong>MOOV</strong> : Contacter le service client MOOV
+        </div>
+      </div>
+      <div id="importStep2" style="display:none;">
+        <label id="importNetLabel" style="display:block;margin-bottom:10px;font-size:.82rem;color:var(--muted);"></label>
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="csvFileInput" accept=".csv,.txt" onchange="handleCSVFile(this.files[0])" />
+          <div class="drop-icon">📂</div>
+          <div class="drop-text">Glissez votre CSV ici ou <span>cliquez pour parcourir</span></div>
+        </div>
+        <button class="btn-secondary" onclick="resetImport()">← Changer de réseau</button>
+      </div>
+      <div id="importStep3" style="display:none;">
+        <div id="mappingInfo" style="font-size:.78rem;color:var(--muted);margin-bottom:10px;"></div>
+        <div class="mapping-grid" id="mappingGrid"></div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+          <label style="white-space:nowrap;font-size:.8rem;color:var(--muted);">Catégorie par défaut :</label>
+          <select id="importDefaultCat" style="flex:1;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:7px;font-size:.82rem;outline:none;"></select>
+        </div>
+        <div class="preview-wrap" id="previewWrap"></div>
+        <div style="font-size:.74rem;color:var(--muted);margin-bottom:10px;" id="importSummary"></div>
+        <button class="btn-import" id="btnConfirmImport" onclick="confirmImport()" disabled>📥 Importer les transactions</button>
+        <button class="btn-secondary" onclick="resetImport()">← Recommencer</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="toast green" id="toast"></div>
+
+<script>
+  // ── DATA ──────────────────────────────────────────────────────────────────
+  const DEFAULT_CATS=['Alimentation','Transport','Factures','Santé','Recharge téléphone','Loisirs','Famille','Shopping','Épargne / Transfert','Autre'];
+  const DEFAULT_INC_CATS=['Salaire','Freelance','Vente','Transfert reçu','Remboursement','Prime','Autre'];
+  let expenses=JSON.parse(localStorage.getItem('momo_expenses')||'[]');
+  const _sc=JSON.parse(localStorage.getItem('momo_categories')||'null');
+  let categories=(_sc&&_sc.length>0)?_sc:[...DEFAULT_CATS];
+  const _si=JSON.parse(localStorage.getItem('momo_income_categories')||'null');
+  let incomeCategories=(_si&&_si.length>0)?_si:[...DEFAULT_INC_CATS];
+  let currentPeriod='month',currentTrend=30,currentCatTab='expense';
+  let netChart,catChart,trendChart;
+
+  // ── PERIOD ────────────────────────────────────────────────────────────────
+  function getFilteredList(){
+    const today=new Date().toISOString().slice(0,10);
+    const now=new Date();
+    if(currentPeriod==='today') return expenses.filter(e=>e.date.startsWith(today));
+    if(currentPeriod==='week'){
+      const from=new Date();from.setDate(from.getDate()-6);from.setHours(0,0,0,0);
+      return expenses.filter(e=>new Date(e.date)>=from);
+    }
+    if(currentPeriod==='month'){
+      const y=now.getFullYear(),m=String(now.getMonth()+1).padStart(2,'0');
+      return expenses.filter(e=>e.date.startsWith(y+'-'+m));
+    }
+    if(currentPeriod==='all') return expenses;
+    if(currentPeriod.startsWith('date:')) return expenses.filter(e=>e.date.startsWith(currentPeriod.slice(5)));
+    return expenses;
+  }
+
+  function setPeriod(p,btn){
+    currentPeriod=p;
+    document.getElementById('customDate').value='';
+    document.querySelectorAll('.period-btn').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    render();
+  }
+
+  function setPeriodCustom(val){
+    if(!val)return;
+    currentPeriod='date:'+val;
+    document.querySelectorAll('.period-btn').forEach(b=>b.classList.remove('active'));
+    render();
+  }
+
+  function fmt(n){return n.toLocaleString('fr-FR')+' FCFA';}
+  const sum=arr=>arr.reduce((s,e)=>s+e.amount,0);
+
+  // ── STATS ─────────────────────────────────────────────────────────────────
+  function renderStats(){
+    const list=getFilteredList();
+    const incs=list.filter(e=>e.type==='income');
+    const exps=list.filter(e=>!e.type||e.type==='expense');
+    const bal=sum(incs)-sum(exps);
+    const balEl=document.getElementById('sBalance');
+    balEl.textContent=fmt(Math.abs(bal));
+    balEl.className='val '+(bal>=0?'green':'red');
+    document.getElementById('sBalanceSub').textContent=bal>=0?'▲ Excédent':'▼ Déficit';
+    document.getElementById('sIncome').textContent=fmt(sum(incs));
+    document.getElementById('sIncomeCount').textContent=incs.length+' entrée(s)';
+    document.getElementById('sExpense').textContent=fmt(sum(exps));
+    document.getElementById('sExpenseCount').textContent=exps.length+' dépense(s)';
+    document.getElementById('sTotal').textContent=list.length;
+    document.getElementById('sTotalSub').textContent=exps.length+' dép. · '+incs.length+' entr.';
+  }
+
+  // ── CHARTS ────────────────────────────────────────────────────────────────
+  function initCharts(){
+    Chart.defaults.color='#8b90b8';
+    Chart.defaults.font.family="'Segoe UI', sans-serif";
+
+    trendChart=new Chart(document.getElementById('trendChart').getContext('2d'),{
+      type:'bar',
+      data:{labels:[],datasets:[
+        {label:'Dépenses',data:[],backgroundColor:'rgba(239,68,68,.15)',borderColor:'#ef4444',borderWidth:2,type:'line',fill:true,tension:.4,pointRadius:3,pointBackgroundColor:'#ef4444',order:1},
+        {label:'Entrées', data:[],backgroundColor:'rgba(34,197,94,.55)',borderRadius:4,order:2},
+        {label:'MTN',     data:[],backgroundColor:'rgba(255,204,0,.7)',  borderRadius:4,order:3},
+        {label:'MOOV',    data:[],backgroundColor:'rgba(74,158,255,.7)', borderRadius:4,order:4},
+        {label:'Wave',    data:[],backgroundColor:'rgba(26,188,254,.7)', borderRadius:4,order:5},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>ctx.dataset.label+' : '+ctx.parsed.y.toLocaleString('fr-FR')+' FCFA'}}},
+        scales:{x:{grid:{color:'rgba(255,255,255,.04)'},stacked:true},y:{grid:{color:'rgba(255,255,255,.04)'},stacked:true,ticks:{callback:v=>v>=1000?(v/1000)+'k':v}}}}
+    });
+
+    netChart=new Chart(document.getElementById('networkChart').getContext('2d'),{
+      type:'doughnut',
+      data:{labels:['MTN','MOOV','Wave'],datasets:[{data:[0,0,0],backgroundColor:['#FFCC00','#0057A8','#1ABCFE'],borderWidth:0,hoverOffset:8}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{boxWidth:12,padding:14}}},cutout:'65%'}
+    });
+
+    catChart=new Chart(document.getElementById('categoryChart').getContext('2d'),{
+      type:'bar',
+      data:{labels:[],datasets:[{data:[],backgroundColor:'#7c6af7',borderRadius:5,borderSkipped:false}]},
+      options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false}},
+        scales:{x:{grid:{color:'rgba(255,255,255,.04)'},ticks:{callback:v=>v.toLocaleString('fr-FR')}},y:{grid:{display:false}}}}
+    });
+  }
+
+  function renderCharts(){
+    const list=getFilteredList();
+    const exps=list.filter(e=>!e.type||e.type==='expense');
+    netChart.data.datasets[0].data=[
+      exps.filter(e=>e.network==='MTN').reduce((s,e)=>s+e.amount,0),
+      exps.filter(e=>e.network==='MOOV').reduce((s,e)=>s+e.amount,0),
+      exps.filter(e=>e.network==='Wave').reduce((s,e)=>s+e.amount,0),
+    ];
+    netChart.update();
+    const catMap={};
+    exps.forEach(e=>{catMap[e.category]=(catMap[e.category]||0)+e.amount;});
+    const sorted=Object.entries(catMap).sort((a,b)=>b[1]-a[1]).slice(0,8);
+    catChart.data.labels=sorted.map(x=>x[0]);
+    catChart.data.datasets[0].data=sorted.map(x=>x[1]);
+    catChart.update();
+  }
+
+  function setTrend(p,btn){
+    currentTrend=p;
+    document.querySelectorAll('.trend-tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    renderTrend();
+  }
+
+  function renderTrend(){
+    const today=new Date();today.setHours(23,59,59,999);
+    let labels=[],dateKeys=[];
+    if(currentTrend==='month'){
+      const y=today.getFullYear(),m=today.getMonth();
+      const days=new Date(y,m+1,0).getDate();
+      for(let d=1;d<=days;d++){
+        const dt=new Date(y,m,d);
+        dateKeys.push(dt.toISOString().slice(0,10));
+        labels.push(d+'/'+(m+1));
+      }
+    }else{
+      for(let i=currentTrend-1;i>=0;i--){
+        const dt=new Date(today);dt.setDate(today.getDate()-i);
+        dateKeys.push(dt.toISOString().slice(0,10));
+        labels.push(dt.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'}));
+      }
+    }
+    const byDay={};
+    dateKeys.forEach(k=>{byDay[k]={MTN:0,MOOV:0,Wave:0,income:0,expense:0};});
+    expenses.forEach(e=>{
+      const k=e.date.slice(0,10);if(!byDay[k])return;
+      const isInc=e.type==='income';
+      if(!isInc)byDay[k][e.network]=(byDay[k][e.network]||0)+e.amount;
+      byDay[k][isInc?'income':'expense']+=e.amount;
+    });
+    trendChart.data.labels=labels;
+    trendChart.data.datasets[0].data=dateKeys.map(k=>byDay[k].expense);
+    trendChart.data.datasets[1].data=dateKeys.map(k=>byDay[k].income);
+    trendChart.data.datasets[2].data=dateKeys.map(k=>byDay[k].MTN);
+    trendChart.data.datasets[3].data=dateKeys.map(k=>byDay[k].MOOV);
+    trendChart.data.datasets[4].data=dateKeys.map(k=>byDay[k].Wave);
+    trendChart.update();
+  }
+
+  // ── CATEGORY MANAGER ─────────────────────────────────────────────────────
+  function toggleCatPanel(){
+    const body=document.getElementById('catBody');
+    const toggle=document.getElementById('catToggle');
+    const open=body.style.display==='none';
+    body.style.display=open?'block':'none';
+    toggle.classList.toggle('open',open);
+  }
+  function switchCatTab(tab){
+    currentCatTab=tab;
+    document.getElementById('catTabExp').className='cat-tab'+(tab==='expense'?' active-exp':'');
+    document.getElementById('catTabInc').className='cat-tab'+(tab==='income'?' active-inc':'');
+    renderCatTags();
+  }
+  function renderCatTags(){
+    const list=currentCatTab==='income'?incomeCategories:categories;
+    document.getElementById('catTags').innerHTML=list.map(c=>`
+      <span class="cat-tag">${c}
+        <button class="del-cat" onclick="removeCategory('${c.replace(/'/g,"\\'")}')">✕</button>
+      </span>`).join('');
+  }
+  function addCategory(){
+    const input=document.getElementById('newCatInput');
+    const val=input.value.trim();if(!val)return;
+    const list=currentCatTab==='income'?incomeCategories:categories;
+    if(list.includes(val)){showToast('Catégorie déjà existante.','orange');return;}
+    list.push(val);saveCats();renderCatTags();input.value='';
+    showToast('Catégorie "'+val+'" ajoutée !','green');
+  }
+  function removeCategory(cat){
+    if(currentCatTab==='income'){
+      const used=expenses.some(e=>e.type==='income'&&e.category===cat);
+      if(used&&!confirm(`La catégorie "${cat}" est utilisée. Supprimer ?`))return;
+      incomeCategories=incomeCategories.filter(c=>c!==cat);
+    }else{
+      const used=expenses.some(e=>(!e.type||e.type==='expense')&&e.category===cat);
+      if(used&&!confirm(`La catégorie "${cat}" est utilisée. Supprimer ?`))return;
+      categories=categories.filter(c=>c!==cat);
+    }
+    saveCats();renderCatTags();
+  }
+  function saveCats(){
+    localStorage.setItem('momo_categories',JSON.stringify(categories));
+    localStorage.setItem('momo_income_categories',JSON.stringify(incomeCategories));
+  }
+
+  // ── IMPORT CSV ────────────────────────────────────────────────────────────
+  let importNet='',csvHeaders=[],csvRows=[],mappedCols={};
+  function toggleImport(){
+    const body=document.getElementById('importBody');
+    const tog=document.getElementById('importToggle');
+    const open=body.style.display==='none';
+    body.style.display=open?'block':'none';
+    tog.classList.toggle('open',open);
+    if(open)populateImportCatSelect();
+  }
+  function selImportNet(net){
+    importNet=net;
+    document.querySelectorAll('.import-net-btn').forEach(b=>{
+      b.className='import-net-btn';
+      if(b.textContent.includes(net))b.classList.add('active-'+net.toLowerCase());
+    });
+    document.getElementById('importNetLabel').textContent='Fichier CSV '+net+' :';
+    document.getElementById('importStep1').style.display='none';
+    document.getElementById('importStep2').style.display='block';
+  }
+  const dz=document.getElementById('dropZone');
+  dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over');});
+  dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+  dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag-over');const f=e.dataTransfer.files[0];if(f)handleCSVFile(f);});
+  function handleCSVFile(file){if(!file)return;const r=new FileReader();r.onload=e=>parseCSV(e.target.result);r.readAsText(file,'UTF-8');}
+  function parseCSV(text){
+    const sep=(text.indexOf(';')>-1&&text.split(';').length>text.split(',').length)?';':',';
+    const lines=text.trim().split(/\r?\n/).filter(l=>l.trim());
+    if(lines.length<2){showToast('CSV vide ou invalide.','orange');return;}
+    csvHeaders=splitLine(lines[0],sep);
+    csvRows=lines.slice(1).map(l=>splitLine(l,sep));
+    mappedCols=autoDetect(csvHeaders);
+    document.getElementById('importStep2').style.display='none';
+    document.getElementById('importStep3').style.display='block';
+    renderMappingUI();renderPreview();populateImportCatSelect();
+  }
+  function splitLine(line,sep){
+    const res=[];let cur='',inQ=false;
+    for(const c of line){if(c==='"'){inQ=!inQ;}else if(c===sep&&!inQ){res.push(cur.trim());cur='';}else{cur+=c;}}
+    res.push(cur.trim());return res;
+  }
+  function autoDetect(h){
+    const lh=h.map(x=>x.toLowerCase());
+    const find=(...terms)=>{for(const t of terms){const i=lh.findIndex(x=>x.includes(t));if(i>-1)return i;}return -1;};
+    return{date:find('date','heure','time'),amount:find('montant','amount','valeur','credit','débit','debit','total'),note:find('libellé','libelle','description','note','motif','type','reference')};
+  }
+  function renderMappingUI(){
+    document.getElementById('mappingInfo').textContent=csvRows.length+' lignes · '+csvHeaders.length+' colonnes';
+    const fields=[{key:'date',label:'📅 Colonne Date *'},{key:'amount',label:'💰 Colonne Montant *'},{key:'note',label:'📝 Description'}];
+    document.getElementById('mappingGrid').innerHTML=fields.map(f=>`
+      <div class="mapping-label">${f.label}</div>
+      <div class="mapping-arrow">→</div>
+      <div><select onchange="mappedCols['${f.key}']=parseInt(this.value);renderPreview();">
+        <option value="-1">-- Non utilisée --</option>
+        ${csvHeaders.map((h,i)=>`<option value="${i}"${mappedCols[f.key]===i?' selected':''}>${h}</option>`).join('')}
+      </select></div>`).join('');
+  }
+  function populateImportCatSelect(){
+    const sel=document.getElementById('importDefaultCat');
+    sel.innerHTML=categories.map(c=>`<option>${c}</option>`).join('');
+    sel.onchange=renderPreview;
+  }
+  function parseAmount(str){const c=str.replace(/[^\d.,\-]/g,'').replace(',','.');const v=parseFloat(c);return isNaN(v)?0:Math.abs(v);}
+  function renderPreview(){
+    const wrap=document.getElementById('previewWrap');
+    const btn=document.getElementById('btnConfirmImport');
+    let totalValid=0;
+    const rows=csvRows.slice(0,10).map(row=>{
+      const rawAmt=mappedCols.amount>-1?row[mappedCols.amount]||'':'';
+      const amount=parseAmount(rawAmt);
+      const isValid=amount>0&&mappedCols.date>-1&&row[mappedCols.date];
+      if(isValid)totalValid++;
+      return`<tr class="${isValid?'':'row-skip'}">
+        <td>${mappedCols.date>-1?(row[mappedCols.date]||'—'):'—'}</td>
+        <td>${rawAmt}</td>
+        <td>${isValid?amount.toLocaleString('fr-FR')+' FCFA':'⚠️ invalide'}</td>
+        <td>${mappedCols.note>-1?(row[mappedCols.note]||'—').slice(0,28):'—'}</td>
+      </tr>`;
+    });
+    let fullValid=0;
+    csvRows.forEach(row=>{const a=mappedCols.amount>-1?parseAmount(row[mappedCols.amount]||''):0;if(a>0&&mappedCols.date>-1&&row[mappedCols.date])fullValid++;});
+    wrap.innerHTML=`<table><thead><tr><th>Date</th><th>Brut</th><th>Montant</th><th>Description</th></tr></thead><tbody>${rows.join('')}${csvRows.length>10?`<tr><td colspan="4" style="text-align:center;color:var(--muted);font-size:.74rem">… ${csvRows.length-10} lignes supplémentaires</td></tr>`:''}</tbody></table>`;
+    document.getElementById('importSummary').textContent=`${fullValid} transaction(s) valides sur ${csvRows.length} lignes.`;
+    btn.disabled=fullValid===0;btn.textContent=`📥 Importer ${fullValid} transaction(s)`;
+  }
+  function confirmImport(){
+    const defaultCat=document.getElementById('importDefaultCat').value;
+    let imported=0;
+    const existing=new Set(expenses.map(e=>e.date.slice(0,10)+'|'+e.amount));
+    csvRows.forEach(row=>{
+      const rawAmt=mappedCols.amount>-1?row[mappedCols.amount]||'':'';
+      const amount=parseAmount(rawAmt);
+      const rawDate=mappedCols.date>-1?row[mappedCols.date]||'':'';
+      if(amount<=0||!rawDate)return;
+      const date=parseImportDate(rawDate);if(!date)return;
+      const key=date.toISOString().slice(0,10)+'|'+amount;
+      if(existing.has(key))return;existing.add(key);
+      const note=mappedCols.note>-1?(row[mappedCols.note]||'').trim():'';
+      expenses.push({id:Date.now()+imported,network:importNet,amount,category:defaultCat,note,type:'expense',
+        date:date.toISOString(),
+        dateLabel:date.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric'}),
+        timeLabel:date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})});
+      imported++;
+    });
+    expenses.sort((a,b)=>new Date(b.date)-new Date(a.date));
+    localStorage.setItem('momo_expenses',JSON.stringify(expenses));
+    render();
+    showToast(`✅ ${imported} transaction(s) importée(s) !`,'green');
+    resetImport();toggleImport();
+  }
+  function parseImportDate(str){
+    str=str.trim();let d=new Date(str);if(!isNaN(d))return d;
+    const m=str.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\s*(\d{2})?:?(\d{2})?/);
+    if(m){d=new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0));if(!isNaN(d))return d;}
+    return null;
+  }
+  function resetImport(){
+    importNet='';csvHeaders=[];csvRows=[];mappedCols={};
+    document.getElementById('importStep1').style.display='block';
+    document.getElementById('importStep2').style.display='none';
+    document.getElementById('importStep3').style.display='none';
+    document.getElementById('csvFileInput').value='';
+    document.querySelectorAll('.import-net-btn').forEach(b=>b.className='import-net-btn');
+  }
+
+  // ── EXPORT PDF ────────────────────────────────────────────────────────────
+  function exportPDF(){
+    const {jsPDF}=window.jspdf;
+    const list=getFilteredList();
+    if(!list.length){showToast('Aucune donnée à exporter.','orange');return;}
+    const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    const PW=doc.internal.pageSize.getWidth(),PH=doc.internal.pageSize.getHeight();
+    const C={accent:[124,106,247],dark:[15,17,23],card:[26,29,46],muted:[139,144,184],white:[232,234,246],mtn:[255,204,0],moov:[0,87,168],wave:[26,188,254],green:[34,197,94],red:[239,68,68]};
+    doc.setFillColor(...C.dark);doc.rect(0,0,PW,30,'F');
+    doc.setFillColor(...C.accent);doc.rect(0,0,4,30,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(20);doc.setTextColor(...C.white);doc.text('CashTracker CI',12,13);
+    doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...C.muted);doc.text('Relevé de transactions Mobile Money',12,20);
+    const now=new Date();
+    doc.setFontSize(7.5);doc.text('Généré le '+now.toLocaleDateString('fr-FR',{day:'2-digit',month:'long',year:'numeric'}),PW-10,13,{align:'right'});
+    let y=36;
+    const expsL=list.filter(e=>!e.type||e.type==='expense');
+    const incsL=list.filter(e=>e.type==='income');
+    const sumA=arr=>arr.reduce((s,e)=>s+e.amount,0);
+    const stats=[{label:'Dépenses',val:sumA(expsL),color:C.red},{label:'Entrées',val:sumA(incsL),color:C.green},{label:'Balance',val:Math.abs(sumA(incsL)-sumA(expsL)),color:C.accent},{label:'Total',val:list.length+' tx',isCount:true,color:C.muted}];
+    const bW=(PW-20)/4;
+    stats.forEach((s,i)=>{
+      const x=10+i*(bW+1.5);
+      doc.setFillColor(...C.card);doc.roundedRect(x,y,bW,20,2,2,'F');
+      doc.setFillColor(...s.color);doc.roundedRect(x,y,bW,2,1,1,'F');
+      doc.setFont('helvetica','normal');doc.setFontSize(6.5);doc.setTextColor(...C.muted);doc.text(s.label,x+bW/2,y+7,{align:'center'});
+      doc.setFont('helvetica','bold');doc.setFontSize(s.isCount?12:9);doc.setTextColor(...s.color);
+      doc.text(s.isCount?String(s.val):(s.val.toLocaleString('fr-FR')+' FCFA'),x+bW/2,y+14,{align:'center'});
+    });
+    y+=26;
+    doc.setFillColor(...C.accent);doc.rect(10,y,3,6,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.setTextColor(...C.white);doc.text('DÉTAIL DES TRANSACTIONS',16,y+4.5);
+    y+=9;
+    const netBg={MTN:[255,245,160],MOOV:[200,220,255],Wave:[180,240,255]};
+    const netTx={MTN:[120,90,0],MOOV:[0,40,120],Wave:[0,80,130]};
+    doc.autoTable({startY:y,margin:{left:10,right:10},
+      head:[['Type','Réseau','Montant','Catégorie','Note','Date']],
+      body:list.map(e=>[(e.type==='income'?'↑ Entrée':'↓ Dépense'),e.network,(e.type==='income'?'+ ':' - ')+e.amount.toLocaleString('fr-FR')+' F',e.category,e.note||'—',e.dateLabel]),
+      theme:'plain',
+      styles:{font:'helvetica',fontSize:8,cellPadding:{top:3,bottom:3,left:4,right:4},textColor:[30,30,50],lineColor:[220,222,235],lineWidth:.2},
+      headStyles:{fillColor:C.card,textColor:C.muted,fontSize:7,fontStyle:'bold'},
+      alternateRowStyles:{fillColor:[245,246,255]},
+      columnStyles:{0:{cellWidth:22},1:{cellWidth:18},2:{cellWidth:34,halign:'right',fontStyle:'bold'},3:{cellWidth:28},4:{cellWidth:'auto'},5:{cellWidth:22,halign:'center'}},
+      didParseCell(d){
+        if(d.section==='body'&&d.column.index===1){const n=d.cell.raw;d.cell.styles.fillColor=netBg[n]||[240,240,240];d.cell.styles.textColor=netTx[n]||[50,50,50];d.cell.styles.fontStyle='bold';}
+        if(d.section==='body'&&d.column.index===2){d.cell.styles.textColor=(d.cell.raw||'').startsWith('+')? C.green:C.red;}
+      },
+      didDrawPage(d){
+        const pg=doc.internal.getCurrentPageInfo().pageNumber,tot=doc.internal.getNumberOfPages();
+        doc.setFillColor(...C.dark);doc.rect(0,PH-10,PW,10,'F');
+        doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...C.muted);
+        doc.text('CashTracker CI  ·  Confidentiel',10,PH-4);
+        doc.text('Page '+pg+' / '+tot,PW-10,PH-4,{align:'right'});
+      }
+    });
+    doc.save('CashTracker_'+now.toISOString().slice(0,10)+'.pdf');
+    showToast('📄 PDF exporté !','green');
+  }
+
+  // ── EXPORT CSV ────────────────────────────────────────────────────────────
+  function exportCSV(){
+    const list=getFilteredList();
+    if(!list.length){showToast('Aucune donnée à exporter.','orange');return;}
+    const header='Type,Date,Heure,Réseau,Montant (FCFA),Catégorie,Note';
+    const rows=list.map(e=>`${e.type==='income'?'Entrée':'Dépense'},${e.dateLabel},${e.timeLabel},${e.network},${e.amount},"${e.category}","${(e.note||'').replace(/"/g,'""')}"`);
+    const csv=[header,...rows].join('\n');
+    const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download='cashtracker_export.csv';a.click();URL.revokeObjectURL(url);
+    showToast('✅ CSV téléchargé !','green');
+  }
+
+  function showToast(msg,type){
+    const t=document.getElementById('toast');
+    t.textContent=msg;t.className='toast '+type+' show';
+    clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2800);
+  }
+
+  function render(){renderStats();renderCharts();renderTrend();}
+
+  function init(){initCharts();render();renderCatTags();}
+  init();
+</script>
+</body>
+</html>
