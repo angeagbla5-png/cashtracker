@@ -110,6 +110,9 @@
     .btn-export.csv{background:linear-gradient(135deg,#1a3a1a,var(--green));border-color:var(--green);color:#fff;}
     .hint{font-size:.76rem;color:var(--muted);background:var(--card2);border-radius:8px;padding:9px 12px;margin-bottom:12px;line-height:1.6;}
     .hint strong{color:var(--text);}
+
+    .sync-btn{background:none;border:1px solid var(--border);border-radius:8px;padding:5px 10px;color:var(--muted);cursor:pointer;font-size:.9rem;transition:all .2s;}
+    .sync-btn:hover{border-color:var(--accent);color:var(--accent);}
     .toast{position:fixed;bottom:22px;right:22px;color:#fff;padding:10px 16px;border-radius:9px;font-weight:600;font-size:.86rem;opacity:0;pointer-events:none;transition:opacity .3s;z-index:999;}
     .toast.show{opacity:1;}
     .toast.green{background:var(--green);}
@@ -123,7 +126,21 @@
   <div class="nav-logo">📊 Cash<span>Tracker CI</span></div>
   <a class="nav-link" href="index.html">🏠 Dashboard</a>
   <a class="nav-link active" href="rapports.html">📈 Rapports & Stats</a>
+  <div style="margin-left:auto;"><button class="sync-btn" id="syncStatus" onclick="openSyncModal()" title="Sync">⚙️</button></div>
 </nav>
+
+<!-- SYNC MODAL -->
+<div class="modal-overlay" id="syncModal" onclick="if(event.target===this)closeSyncModal()" style="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;display:none;align-items:center;justify-content:center;">
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:26px;width:100%;max-width:440px;margin:16px;">
+    <h2 style="font-size:1rem;font-weight:700;margin-bottom:6px;">☁️ Synchronisation entre appareils</h2>
+    <p style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.6;">Colle ton token GitHub. Tes données se synchroniseront entre ton téléphone et ton PC.</p>
+    <input type="password" id="syncTokenInput" placeholder="github_pat_... ou ghp_..." style="width:100%;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:8px;font-size:.86rem;outline:none;margin-bottom:10px;" />
+    <div style="display:flex;gap:8px;">
+      <button onclick="saveSyncToken()" style="flex:1;background:linear-gradient(135deg,var(--accent),#5b4fcf);color:#fff;border:none;padding:10px;border-radius:8px;font-weight:700;font-size:.88rem;cursor:pointer;">💾 Enregistrer</button>
+      <button onclick="closeSyncModal()" style="flex:1;background:var(--card2);color:var(--muted);border:1px solid var(--border);padding:10px;border-radius:8px;font-weight:600;font-size:.88rem;cursor:pointer;">Annuler</button>
+    </div>
+  </div>
+</div>
 
 <div class="container">
 
@@ -471,6 +488,7 @@
   function saveCats(){
     localStorage.setItem('momo_categories',JSON.stringify(categories));
     localStorage.setItem('momo_income_categories',JSON.stringify(incomeCategories));
+    syncSave();
   }
 
   // ── IMPORT CSV ────────────────────────────────────────────────────────────
@@ -675,9 +693,78 @@
     clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2800);
   }
 
+
+  // ── SYNC GITHUB ────────────────────────────────────────────────────────────
+  const SYNC_REPO='angeagbla5-png/cashtracker';
+  const SYNC_FILE='data.json';
+  let syncBusy=false;
+  function getSyncToken(){return localStorage.getItem('gh_sync_token')||'';}
+  function setSyncUI(status){
+    const el=document.getElementById('syncStatus');if(!el)return;
+    const icons={idle:'☁️',syncing:'🔄',ok:'✅',error:'❌',off:'⚙️'};
+    el.textContent=icons[status]||'☁️';
+  }
+  async function syncLoad(){
+    const token=getSyncToken();
+    if(!token){setSyncUI('off');return;}
+    setSyncUI('syncing');
+    try{
+      const resp=await fetch(`https://api.github.com/repos/${SYNC_REPO}/contents/${SYNC_FILE}`,{
+        headers:{'Authorization':'Bearer '+token,'Accept':'application/vnd.github.v3+json'}
+      });
+      if(resp.status===404){setSyncUI('idle');return;}
+      if(!resp.ok)throw new Error('HTTP '+resp.status);
+      const file=await resp.json();
+      localStorage.setItem('gh_sha',file.sha);
+      const remote=JSON.parse(atob(file.content.replace(/\n/g,'')));
+      if(remote.expenses&&Array.isArray(remote.expenses)){
+        const remoteMap=new Map(remote.expenses.map(e=>[e.id,e]));
+        expenses.forEach(e=>{if(!remoteMap.has(e.id))remoteMap.set(e.id,e);});
+        expenses=[...remoteMap.values()].sort((a,b)=>new Date(b.date)-new Date(a.date));
+        localStorage.setItem('momo_expenses',JSON.stringify(expenses));
+      }
+      if(remote.categories&&remote.categories.length){categories=remote.categories;localStorage.setItem('momo_categories',JSON.stringify(categories));}
+      if(remote.incomeCategories&&remote.incomeCategories.length){incomeCategories=remote.incomeCategories;localStorage.setItem('momo_income_categories',JSON.stringify(incomeCategories));}
+      setSyncUI('ok');render();renderCatTags();
+    }catch(e){console.error('syncLoad',e);setSyncUI('error');}
+  }
+  async function syncSave(){
+    const token=getSyncToken();
+    if(!token||syncBusy)return;
+    syncBusy=true;setSyncUI('syncing');
+    try{
+      const payload={expenses,categories,incomeCategories};
+      const content=btoa(unescape(encodeURIComponent(JSON.stringify(payload,null,2))));
+      const sha=localStorage.getItem('gh_sha');
+      const body={message:'sync: update data',content};
+      if(sha)body.sha=sha;
+      const resp=await fetch(`https://api.github.com/repos/${SYNC_REPO}/contents/${SYNC_FILE}`,{
+        method:'PUT',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify(body)
+      });
+      if(resp.status===409){await syncLoad();return;}
+      if(!resp.ok)throw new Error('HTTP '+resp.status);
+      const data=await resp.json();
+      localStorage.setItem('gh_sha',data.content.sha);
+      setSyncUI('ok');
+    }catch(e){console.error('syncSave',e);setSyncUI('error');}
+    finally{syncBusy=false;}
+  }
+  function openSyncModal(){
+    document.getElementById('syncModal').style.display='flex';
+    document.getElementById('syncTokenInput').value=getSyncToken();
+  }
+  function closeSyncModal(){document.getElementById('syncModal').style.display='none';}
+  function saveSyncToken(){
+    const t=document.getElementById('syncTokenInput').value.trim();
+    if(!t){localStorage.removeItem('gh_sync_token');localStorage.removeItem('gh_sha');setSyncUI('off');closeSyncModal();return;}
+    localStorage.setItem('gh_sync_token',t);localStorage.removeItem('gh_sha');
+    closeSyncModal();syncLoad();
+  }
+
   function render(){renderStats();renderCharts();renderTrend();}
 
-  function init(){initCharts();render();renderCatTags();}
+  function init(){initCharts();render();renderCatTags();syncLoad();}
   init();
 </script>
 </body>
