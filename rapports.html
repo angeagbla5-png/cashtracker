@@ -127,19 +127,10 @@
   <a class="nav-link" href="index.html">🏠 Dashboard</a>
   <a class="nav-link active" href="rapports.html">📈 Rapports & Stats</a>
   <div style="margin-left:auto;"><button class="sync-btn" id="syncStatus" onclick="openSyncModal()" title="Sync">⚙️</button></div>
+  <div style="margin-left:auto;padding-right:4px;"><button id="syncStatus" onclick="openSyncModal()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:5px 11px;color:var(--muted);cursor:pointer;font-size:.95rem;transition:all .2s;" title="Synchronisation">⚙️</button></div>
 </nav>
 
-<!-- SYNC MODAL -->
-<div class="modal-overlay" id="syncModal" onclick="if(event.target===this)closeSyncModal()" style="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;display:none;align-items:center;justify-content:center;">
-  <div style="background:var(--card);border:1px solid var(--border);border-radius:14px;padding:26px;width:100%;max-width:440px;margin:16px;">
-    <h2 style="font-size:1rem;font-weight:700;margin-bottom:6px;">☁️ Synchronisation entre appareils</h2>
-    <p style="font-size:.8rem;color:var(--muted);margin-bottom:12px;line-height:1.6;">Colle ton token GitHub. Tes données se synchroniseront entre ton téléphone et ton PC.</p>
-    <input type="password" id="syncTokenInput" placeholder="github_pat_... ou ghp_..." style="width:100%;background:var(--card2);border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:8px;font-size:.86rem;outline:none;margin-bottom:10px;" />
-    <div style="display:flex;gap:8px;">
-      <button onclick="saveSyncToken()" style="flex:1;background:linear-gradient(135deg,var(--accent),#5b4fcf);color:#fff;border:none;padding:10px;border-radius:8px;font-weight:700;font-size:.88rem;cursor:pointer;">💾 Enregistrer</button>
-      <button onclick="closeSyncModal()" style="flex:1;background:var(--card2);color:var(--muted);border:1px solid var(--border);padding:10px;border-radius:8px;font-weight:600;font-size:.88rem;cursor:pointer;">Annuler</button>
-    </div>
-  </div>
+
 </div>
 
 <div class="container">
@@ -763,6 +754,154 @@
   }
 
   function render(){renderStats();renderCharts();renderTrend();}
+
+
+  // ══════════════════════════════════════════════════════════════
+  // SYNC GITHUB — module robuste
+  // ══════════════════════════════════════════════════════════════
+  const SYNC_REPO = 'angeagbla5-png/cashtracker';
+  const SYNC_FILE = 'data.json';
+  let _syncLock = false;
+  let _syncTimer = null;
+
+  function getSyncToken() { return localStorage.getItem('gh_sync_token') || ''; }
+
+  function setSyncUI(s) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    const map = { off:'⚙️', syncing:'🔄', ok:'✅', error:'🔴' };
+    el.textContent = map[s] || '☁️';
+    el.style.color = s === 'error' ? 'var(--red)' : s === 'ok' ? 'var(--green)' : '';
+  }
+
+  // Fusionne les données distantes avec les données locales (union par ID)
+  function _mergeRemote(remote) {
+    if (remote.expenses && Array.isArray(remote.expenses)) {
+      const map = new Map(remote.expenses.map(e => [e.id, e]));
+      expenses.forEach(e => { if (!map.has(e.id)) map.set(e.id, e); });
+      expenses = [...map.values()].sort((a, b) => new Date(b.date) - new Date(a.date));
+      localStorage.setItem('momo_expenses', JSON.stringify(expenses));
+    }
+    if (remote.categories && remote.categories.length) {
+      categories = remote.categories;
+      localStorage.setItem('momo_categories', JSON.stringify(categories));
+    }
+    if (remote.incomeCategories && remote.incomeCategories.length) {
+      incomeCategories = remote.incomeCategories;
+      localStorage.setItem('momo_income_categories', JSON.stringify(incomeCategories));
+    }
+  }
+
+  // Charge depuis GitHub et met à jour l'interface
+  async function syncLoad() {
+    const token = getSyncToken();
+    if (!token) { setSyncUI('off'); return; }
+    setSyncUI('syncing');
+    try {
+      const resp = await fetch(
+        `https://api.github.com/repos/${SYNC_REPO}/contents/${SYNC_FILE}?t=${Date.now()}`,
+        { headers: { 'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github.v3+json' } }
+      );
+      if (resp.status === 404) { setSyncUI('ok'); return; } // pas encore de data.json
+      if (!resp.ok) throw new Error(resp.status);
+      const file = await resp.json();
+      localStorage.setItem('gh_sha', file.sha);
+      const remote = JSON.parse(atob(file.content.replace(/\n/g, '')));
+      _mergeRemote(remote);
+      setSyncUI('ok');
+      // Rafraîchir l'interface
+      if (typeof render === 'function') render();
+      if (typeof renderStats === 'function') renderStats();
+      if (typeof renderTable === 'function') renderTable();
+      if (typeof renderCatSelect === 'function') renderCatSelect();
+      if (typeof renderCatTags === 'function') renderCatTags();
+    } catch(e) {
+      console.warn('syncLoad error', e);
+      setSyncUI('error');
+    }
+  }
+
+  // Sauvegarde vers GitHub (récupère toujours le SHA frais pour éviter les conflits)
+  async function syncSave() {
+    const token = getSyncToken();
+    if (!token) return;
+    // Debounce : attendre 800ms avant d'envoyer (évite les appels en rafale)
+    clearTimeout(_syncTimer);
+    _syncTimer = setTimeout(_doSyncSave, 800);
+  }
+
+  async function _doSyncSave() {
+    const token = getSyncToken();
+    if (!token || _syncLock) return;
+    _syncLock = true;
+    setSyncUI('syncing');
+    try {
+      // 1. Récupérer le SHA actuel (toujours frais pour éviter 409)
+      let sha = null;
+      const check = await fetch(
+        `https://api.github.com/repos/${SYNC_REPO}/contents/${SYNC_FILE}?t=${Date.now()}`,
+        { headers: { 'Authorization': 'Bearer ' + token } }
+      );
+      if (check.ok) {
+        const existing = await check.json();
+        sha = existing.sha;
+        // Fusionner les données distantes qu'on aurait manquées
+        try {
+          const remoteData = JSON.parse(atob(existing.content.replace(/\n/g, '')));
+          _mergeRemote(remoteData);
+        } catch(e) {}
+      }
+
+      // 2. Préparer et envoyer les données
+      const payload = { expenses, categories, incomeCategories };
+      const content = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2))));
+      const body = { message: 'sync: update', content };
+      if (sha) body.sha = sha;
+
+      const save = await fetch(
+        `https://api.github.com/repos/${SYNC_REPO}/contents/${SYNC_FILE}`,
+        {
+          method: 'PUT',
+          headers: { 'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        }
+      );
+      if (!save.ok) throw new Error(save.status);
+      const saved = await save.json();
+      localStorage.setItem('gh_sha', saved.content.sha);
+      setSyncUI('ok');
+    } catch(e) {
+      console.warn('syncSave error', e);
+      setSyncUI('error');
+    } finally {
+      _syncLock = false;
+    }
+  }
+
+  // Recharge quand l'onglet reprend le focus (changement d'app sur mobile)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncLoad();
+  });
+
+  // ── MODAL SYNC ──────────────────────────────────────────────
+  function openSyncModal() {
+    document.getElementById('syncModal').style.display = 'flex';
+    document.getElementById('syncTokenInput').value = getSyncToken();
+  }
+  function closeSyncModal() { document.getElementById('syncModal').style.display = 'none'; }
+  function saveSyncToken() {
+    const t = document.getElementById('syncTokenInput').value.trim();
+    if (!t) {
+      localStorage.removeItem('gh_sync_token');
+      localStorage.removeItem('gh_sha');
+      setSyncUI('off'); closeSyncModal(); return;
+    }
+    localStorage.setItem('gh_sync_token', t);
+    localStorage.removeItem('gh_sha');
+    closeSyncModal();
+    syncLoad();
+  }
+  // ══════════════════════════════════════════════════════════════
 
   function init(){initCharts();render();renderCatTags();syncLoad();}
   init();
